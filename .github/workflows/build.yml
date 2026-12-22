@@ -1,0 +1,52 @@
+name: Skydive unsigned IPA
+on:
+  push:
+    paths:
+      - '.github/workflows/build.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: xcode-27
+    timeout-minutes: 55
+    steps:
+      - name: Check out upstream source at build 76
+        uses: actions/checkout@v4
+        with:
+          repository: JuanQuenga/skydive-ios
+          ref: 10456012c84261a648005dc594c07bde4c5a5370
+          persist-credentials: false
+      - name: Check Xcode and install build prerequisites
+        run: |
+          set -euo pipefail
+          xcodebuild -version
+          for p in xcodegen ripgrep; do
+            brew list --versions "$p" >/dev/null 2>&1 || brew install "$p"
+          done
+          if ! command -v rustup >/dev/null; then
+            brew install rustup
+          fi
+          git rev-parse HEAD
+      - name: Build and test upstream
+        run: bash Scripts/build-macos.sh
+      - name: Verify unsigned archive
+        run: |
+          set -euo pipefail
+          ipa=.build/cell-use-demo-unsigned.ipa
+          test -s "$ipa"
+          unzip -tq "$ipa"
+          unzip -l "$ipa" | grep -E 'Payload/CellUseDemo.app/(Info.plist|CellUseDemo)$'
+          file .build/DerivedData/Build/Products/Debug-iphoneos/CellUseDemo.app/CellUseDemo
+          cp "$ipa" Skydive-0.30.0-build76-unsigned.ipa
+          shasum -a 256 Skydive-0.30.0-build76-unsigned.ipa > SHA256SUMS
+          cat SHA256SUMS
+      - name: Upload unsigned build (not ready to install)
+        uses: actions/upload-artifact@v4
+        with:
+          name: Skydive-0.30.0-build76-unsigned
+          path: |
+            Skydive-0.30.0-build76-unsigned.ipa
+            SHA256SUMS
+          if-no-files-found: error
+          retention-days: 5
